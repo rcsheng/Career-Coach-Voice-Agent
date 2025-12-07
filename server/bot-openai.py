@@ -44,7 +44,17 @@ from pipecat.services.openai.llm import OpenAILLMService
 from pipecat.transports.base_transport import BaseTransport
 from pipecat.transports.daily.transport import DailyParams, DailyTransport
 
+from phoenix.otel import register
+
+
+
 load_dotenv(override=True)
+
+# configure the Phoenix tracer
+tracer_provider = register(
+  project_name="simple-chatbot", # Default is 'default'
+  auto_instrument=True # Auto-instrument your app based on installed dependencies
+)
 
 sprites = []
 script_dir = os.path.dirname(__file__)
