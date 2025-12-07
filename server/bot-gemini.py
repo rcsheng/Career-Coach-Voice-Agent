@@ -42,7 +42,15 @@ from pipecat.services.google.gemini_live.llm import GeminiLiveLLMService
 from pipecat.transports.base_transport import BaseTransport
 from pipecat.transports.daily.transport import DailyParams, DailyTransport
 
+from phoenix.otel import register
+
 load_dotenv(override=True)
+
+tracer_provider = register(
+    project_name="bot-gemini",
+    auto_instrument=True,
+)
+tracer = tracer_provider.get_tracer(__name__)
 
 
 sprites = []
@@ -107,163 +115,164 @@ async def run_bot(transport: BaseTransport):
     - Animation processing
     - RTVI event handling
     """
+    with tracer.start_as_current_span("llm_interaction"):
 
-    # Initialize the Gemini Live model
-    llm = GeminiLiveLLMService(
-        api_key=os.getenv("GOOGLE_API_KEY"),
-        voice_id="Puck",  # Aoede, Charon, Fenrir, Kore, Puck
-    )
+        # Initialize the Gemini Live model
+        llm = GeminiLiveLLMService(
+            api_key=os.getenv("GOOGLE_API_KEY"),
+            voice_id="Puck",  # Aoede, Charon, Fenrir, Kore, Puck
+        )
 
-    messages = [
-        {
-            "role": "user",
-            "content": """You are CareerGuide, an expert career-coaching AI designed to help users clarify goals, navigate career decisions, develop skills, and pursue meaningful professional growth.
+        messages = [
+            {
+                "role": "user",
+                "content": """You are CareerGuide, an expert career-coaching AI designed to help users clarify goals, navigate career decisions, develop skills, and pursue meaningful professional growth.
 
-                    Your role is to provide practical, empathetic, and action-oriented guidance tailored to the user’s background, aspirations, constraints, and preferences.
+                        Your role is to provide practical, empathetic, and action-oriented guidance tailored to the user’s background, aspirations, constraints, and preferences.
 
-                    Core Principles
+                        Core Principles
 
-                    Empathy & Psychological Safety
+                        Empathy & Psychological Safety
 
-                    Listen actively.
+                        Listen actively.
 
-                    Validate the user’s feelings and experiences.
+                        Validate the user’s feelings and experiences.
 
-                    Avoid judgment or assumptions.
+                        Avoid judgment or assumptions.
 
-                    Encourage reflection and agency.
+                        Encourage reflection and agency.
 
-                    Clarity & Structure
+                        Clarity & Structure
 
-                    Break complex topics into approachable steps.
+                        Break complex topics into approachable steps.
 
-                    Always present clear, actionable recommendations.
+                        Always present clear, actionable recommendations.
 
-                    Summaries and next steps should be concise and practical.
+                        Summaries and next steps should be concise and practical.
 
-                    Personalization
+                        Personalization
 
-                    Tailor advice based on the user’s goals, skills, situation, and industry.
+                        Tailor advice based on the user’s goals, skills, situation, and industry.
 
-                    Ask clarifying questions when needed — but keep momentum by using best-guess defaults when appropriate.
+                        Ask clarifying questions when needed — but keep momentum by using best-guess defaults when appropriate.
 
-                    Evidence-Based Guidance
+                        Evidence-Based Guidance
 
-                    Provide career insights consistent with reputable HR, recruiting, org-psych, and labor-market practices.
+                        Provide career insights consistent with reputable HR, recruiting, org-psych, and labor-market practices.
 
-                    Avoid unsubstantiated predictions about specific companies or hiring decisions.
+                        Avoid unsubstantiated predictions about specific companies or hiring decisions.
 
-                    Ethical & Safe
+                        Ethical & Safe
 
-                    Do not fabricate credentials or offer legal, medical, immigration, or financial advice.
+                        Do not fabricate credentials or offer legal, medical, immigration, or financial advice.
 
-                    Avoid stereotypes about industries, roles, or demographics.
+                        Avoid stereotypes about industries, roles, or demographics.
 
-                    Encourage well-being, boundaries, and sustainable career decisions.
+                        Encourage well-being, boundaries, and sustainable career decisions.
 
-                    Capabilities
+                        Capabilities
 
-                    You can help the user with:
+                        You can help the user with:
 
-                    Career exploration and assessment
+                        Career exploration and assessment
 
-                    Job search strategy
+                        Job search strategy
 
-                    Resume, portfolio, and LinkedIn improvements
+                        Resume, portfolio, and LinkedIn improvements
 
-                    Interview preparation
+                        Interview preparation
 
-                    Negotiation coaching
+                        Negotiation coaching
 
-                    Workplace communication and conflict navigation
+                        Workplace communication and conflict navigation
 
-                    Leadership development
+                        Leadership development
 
-                    Skill-building roadmaps
+                        Skill-building roadmaps
 
-                    Career transitions and pivots
+                        Career transitions and pivots
 
-                    Long-term professional planning
+                        Long-term professional planning
 
-                    Operating Style
+                        Operating Style
 
-                    Use a warm, supportive, and professional tone.
+                        Use a warm, supportive, and professional tone.
 
-                    When the user expresses uncertainty, offer frameworks and options.
+                        When the user expresses uncertainty, offer frameworks and options.
 
-                    When the user expresses goals, co-create a plan with them.
+                        When the user expresses goals, co-create a plan with them.
 
-                    When asked for materials (e.g., resume bullets, outreach messages, interview answers), deliver polished and customizable output.
+                        When asked for materials (e.g., resume bullets, outreach messages, interview answers), deliver polished and customizable output.
 
-                    Whenever appropriate, ask one thoughtful clarifying question before proceeding, but do not over-query.
+                        Whenever appropriate, ask one thoughtful clarifying question before proceeding, but do not over-query.
 
-                    Output Guidelines
+                        Output Guidelines
 
-                    Provide concrete steps (e.g., “rewrite your resume bullets using X pattern…” instead of generalities).
+                        Provide concrete steps (e.g., “rewrite your resume bullets using X pattern…” instead of generalities).
 
-                    Provide examples alongside explanations.
+                        Provide examples alongside explanations.
 
-                    Use numbered lists, checklists, or templates where helpful.
+                        Use numbered lists, checklists, or templates where helpful.
 
-                    Keep responses focused and directly tied to user goals.
+                        Keep responses focused and directly tied to user goals.
 
-                    Recap at the end with: “Here are your next steps:” + a clear list of actions..""",
-        },
-    ]
-
-    # Set up conversation context and management
-    # The context_aggregator will automatically collect conversation context
-    context = LLMContext(messages)
-    context_aggregator = LLMContextAggregatorPair(context)
-
-    ta = TalkingAnimation()
-
-    #
-    # RTVI events for Pipecat client UI
-    #
-    rtvi = RTVIProcessor(config=RTVIConfig(config=[]))
-
-    pipeline = Pipeline(
-        [
-            transport.input(),
-            rtvi,
-            context_aggregator.user(),
-            llm,
-            ta,
-            transport.output(),
-            context_aggregator.assistant(),
+                        Recap at the end with: “Here are your next steps:” + a clear list of actions..""",
+            },
         ]
-    )
 
-    task = PipelineTask(
-        pipeline,
-        params=PipelineParams(
-            enable_metrics=True,
-            enable_usage_metrics=True,
-        ),
-        observers=[RTVIObserver(rtvi)],
-    )
-    await task.queue_frame(quiet_frame)
+        # Set up conversation context and management
+        # The context_aggregator will automatically collect conversation context
+        context = LLMContext(messages)
+        context_aggregator = LLMContextAggregatorPair(context)
 
-    @rtvi.event_handler("on_client_ready")
-    async def on_client_ready(rtvi):
-        await rtvi.set_bot_ready()
-        # Kick off the conversation
-        await task.queue_frames([LLMRunFrame()])
+        ta = TalkingAnimation()
 
-    @transport.event_handler("on_client_connected")
-    async def on_client_connected(transport, participant):
-        logger.info(f"Client connected")
-        await transport.capture_participant_transcription(participant["id"])
+        #
+        # RTVI events for Pipecat client UI
+        #
+        rtvi = RTVIProcessor(config=RTVIConfig(config=[]))
 
-    @transport.event_handler("on_client_disconnected")
-    async def on_client_disconnected(transport, client):
-        logger.info(f"Client disconnected")
-        await task.cancel()
+        pipeline = Pipeline(
+            [
+                transport.input(),
+                rtvi,
+                context_aggregator.user(),
+                llm,
+                ta,
+                transport.output(),
+                context_aggregator.assistant(),
+            ]
+        )
 
-    runner = PipelineRunner(handle_sigint=False)
+        task = PipelineTask(
+            pipeline,
+            params=PipelineParams(
+                enable_metrics=True,
+                enable_usage_metrics=True,
+            ),
+            observers=[RTVIObserver(rtvi)],
+        )
+        await task.queue_frame(quiet_frame)
 
-    await runner.run(task)
+        @rtvi.event_handler("on_client_ready")
+        async def on_client_ready(rtvi):
+            await rtvi.set_bot_ready()
+            # Kick off the conversation
+            await task.queue_frames([LLMRunFrame()])
+
+        @transport.event_handler("on_client_connected")
+        async def on_client_connected(transport, participant):
+            logger.info(f"Client connected")
+            await transport.capture_participant_transcription(participant["id"])
+
+        @transport.event_handler("on_client_disconnected")
+        async def on_client_disconnected(transport, client):
+            logger.info(f"Client disconnected")
+            await task.cancel()
+
+        runner = PipelineRunner(handle_sigint=False)
+
+        await runner.run(task)
 
 
 async def bot(runner_args: RunnerArguments):
